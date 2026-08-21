@@ -79,7 +79,20 @@ CATEGORY_COLOR = {"calm": CYAN, "elevated": AMBER, "intense": EMBER}
 st.markdown(
     f"""
     <style>
+      /* Streamlit's default text colors assume a light background -- setting
+         .stApp's background to navy without also setting a matching light
+         text color leaves body text, headings, and (critically) markdown
+         tables in the chat answers rendering near-black on navy: unreadable.
+         This covers the app broadly, not just the custom .pa-card divs. */
+      .stApp, .stApp p, .stApp li, .stApp span, .stApp label,
+      .stApp h1, .stApp h2, .stApp h3, .stApp h4, .stApp .stMarkdown {{
+        color: {PARCHMENT};
+      }}
       .stApp {{ background-color: {NAVY}; }}
+      .stApp table {{ color: {PARCHMENT}; border-color: rgba(241,238,230,0.16); }}
+      .stApp th {{ background-color: {SLATE}; color: {PARCHMENT}; border-color: rgba(241,238,230,0.16); }}
+      .stApp td {{ border-color: rgba(241,238,230,0.16); }}
+      .stApp a {{ color: {CYAN}; }}
       div[data-testid="stMetric"] {{ background-color: {SLATE}; padding: 14px 16px; border-radius: 10px; }}
       .pa-card {{ background-color: {SLATE}; border-radius: 12px; padding: 18px 20px; margin-bottom: 8px; }}
       .pa-label {{ color: {MUTED}; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; }}

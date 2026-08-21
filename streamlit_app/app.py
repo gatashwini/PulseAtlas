@@ -91,6 +91,16 @@ st.markdown(
       .stApp {{ background-color: {NAVY}; }}
       .stApp table {{ color: {PARCHMENT}; border-color: rgba(241,238,230,0.16); }}
       .stApp th {{ background-color: {SLATE}; color: {PARCHMENT}; border-color: rgba(241,238,230,0.16); }}
+
+      /* The sidebar is a separate container that does NOT inherit .stApp's
+         navy background -- it keeps Streamlit's own default light
+         background unless set explicitly, which left the light text above
+         nearly invisible (pale text on white). Also darken its text inputs,
+         which likewise default to a white fill. */
+      [data-testid="stSidebar"] {{ background-color: {SLATE}; }}
+      [data-testid="stSidebar"] input {{
+        background-color: {NAVY}; color: {PARCHMENT}; border-color: rgba(241,238,230,0.2);
+      }}
       .stApp td {{ border-color: rgba(241,238,230,0.16); }}
       .stApp a {{ color: {CYAN}; }}
       div[data-testid="stMetric"] {{ background-color: {SLATE}; padding: 14px 16px; border-radius: 10px; }}

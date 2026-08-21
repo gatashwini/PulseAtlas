@@ -1,0 +1,10 @@
+# n8n's local runtime data -- database, encryption key, and any credentials
+# entered while testing locally (Slack/SMTP tokens etc). Never commit this.
+n8n-data/
+
+# Dev server logs from local testing
+*.log
+
+# OS/editor cruft
+.DS_Store
+Thumbs.db

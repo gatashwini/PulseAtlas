@@ -1,0 +1,165 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: dark;
+
+  /* Instrument-panel palette (validated: see dataviz skill run in build notes).
+     PulseAtlas is a deliberately single-mode dark UI -- no light variant. */
+  --navy: #10182b;       /* page plane */
+  --slate: #1b2740;      /* card surface */
+  --slate-raised: #223151; /* hover / nested surface */
+  --parchment: #f1eee6;  /* primary text */
+  --muted: #8b93a6;      /* secondary text / neutral "watch" status */
+  --cyan: #5ec8d8;       /* brand cyan -- UI, text, icons, borders */
+  --cyan-chart: #109fb8; /* chart-safe cyan -- data marks only (validated) */
+  --amber: #f2a93c;      /* status mid-point -- elevated heat-stress (contrast checked: 8.85:1 navy, 7.45:1 slate) */
+  --ember: #e8623c;      /* warm accent -- forecast / heat alert */
+  --border-hairline: rgba(241, 238, 230, 0.1);
+}
+
+@theme inline {
+  --color-navy: var(--navy);
+  --color-slate: var(--slate);
+  --color-slate-raised: var(--slate-raised);
+  --color-parchment: var(--parchment);
+  --color-muted: var(--muted);
+  --color-cyan: var(--cyan);
+  --color-cyan-chart: var(--cyan-chart);
+  --color-amber: var(--amber);
+  --color-ember: var(--ember);
+  --color-border: var(--border-hairline);
+
+  --font-heading: var(--font-space-grotesk), "Segoe UI", sans-serif;
+  --font-body: var(--font-ibm-plex-sans), "Segoe UI", sans-serif;
+  --font-mono: var(--font-ibm-plex-mono), ui-monospace, monospace;
+}
+
+body {
+  background: var(--navy);
+  color: var(--parchment);
+  font-family: var(--font-body);
+}
+
+.font-heading {
+  font-family: var(--font-heading);
+}
+
+.font-mono {
+  font-family: var(--font-mono);
+}
+
+/* Signature element: faint isobar-contour lines drifting behind the hero number. */
+.isobar-field {
+  background-image: url("/isobars.svg");
+  background-repeat: repeat;
+  background-size: 480px 240px;
+  animation: isobar-drift 90s linear infinite;
+}
+
+@keyframes isobar-drift {
+  from {
+    background-position: 0 0;
+  }
+  to {
+    background-position: -480px 240px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .isobar-field {
+    animation: none;
+  }
+}
+
+/* Leaflet map theming -- CartoDB's dark_all basemap is already dark, so no
+   color filter needed (that was only a workaround for stock light OSM
+   tiles). Controls/popups are re-themed to match the instrument panel. */
+.location-map .leaflet-container {
+  background: var(--navy);
+  font-family: var(--font-body);
+}
+
+.location-map .leaflet-control-zoom a {
+  background: var(--slate-raised);
+  color: var(--parchment);
+  border-color: var(--border-hairline);
+}
+
+.location-map .leaflet-control-zoom a:hover {
+  background: var(--slate);
+}
+
+.location-map .leaflet-control-attribution {
+  background: rgba(27, 39, 64, 0.85);
+  color: var(--muted);
+}
+
+.location-map .leaflet-control-attribution a {
+  color: var(--cyan);
+}
+
+.location-map .leaflet-popup-content-wrapper {
+  background: var(--slate-raised);
+  color: var(--parchment);
+  border: 1px solid var(--border-hairline);
+  border-radius: 0.5rem;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+}
+
+.location-map .leaflet-popup-content {
+  margin: 0.65rem 0.85rem;
+}
+
+.location-map .leaflet-popup-tip {
+  background: var(--slate-raised);
+  box-shadow: none;
+}
+
+.location-map .leaflet-popup-close-button {
+  color: var(--muted) !important;
+}
+
+.location-map .leaflet-popup-close-button:hover {
+  color: var(--parchment) !important;
+}
+
+.pulse-popup-label {
+  font-family: var(--font-mono);
+  font-size: 0.625rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+  margin: 0 0 0.15rem;
+}
+
+.pulse-popup-value {
+  font-family: var(--font-heading);
+  font-size: 1.25rem;
+  font-weight: 600;
+  margin: 0;
+}
+
+.pulse-popup-sub {
+  font-size: 0.7rem;
+  color: var(--muted);
+  margin: 0.1rem 0 0.6rem;
+}
+
+.pulse-popup-select {
+  display: block;
+  width: 100%;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--cyan);
+  background: rgba(94, 200, 216, 0.1);
+  border: 1px solid rgba(94, 200, 216, 0.4);
+  border-radius: 0.375rem;
+  padding: 0.55rem 0.6rem;
+  min-height: 2.25rem;
+  cursor: pointer;
+  transition: background-color 150ms ease;
+}
+
+.pulse-popup-select:hover {
+  background: rgba(94, 200, 216, 0.2);
+}

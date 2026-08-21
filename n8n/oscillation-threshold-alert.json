@@ -1,0 +1,134 @@
+{
+  "name": "PulseAtlas - Oscillation Threshold Alert",
+  "nodes": [
+    {
+      "id": "trigger",
+      "name": "Called by Weekly Pull",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [0, 0],
+      "notes": "Also runnable standalone: change to a Schedule Trigger and add an HTTP Request to GET {{backendUrl}}/oscillation/cache first if you'd rather run this on its own schedule instead of being chained from the weekly pull.",
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            { "name": "nino34", "type": "object" },
+            { "name": "iod", "type": "object" }
+          ]
+        }
+      }
+    },
+    {
+      "id": "config",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [220, 0],
+      "notes": "Thresholds match the dashboard's own Oscillation Watch card: a strong Nino 3.4 anomaly (|anomaly| >= 1.5 degC) or a positive-IOD-confirming DMI (>= 0.4 degC).",
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            { "id": "nino-threshold", "name": "nino34ThresholdC", "type": "number", "value": 1.5 },
+            { "id": "iod-threshold", "name": "iodThresholdC", "type": "number", "value": 0.4 },
+            { "id": "backend-url", "name": "backendUrl", "type": "string", "value": "http://localhost:8010" }
+          ]
+        }
+      }
+    },
+    {
+      "id": "check-threshold",
+      "name": "Threshold Crossed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [440, 0],
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "loose" },
+          "conditions": [
+            {
+              "leftValue": "={{ Math.abs($('Called by Weekly Pull').item.json.nino34.anomalyC) }}",
+              "rightValue": "={{ $json.nino34ThresholdC }}",
+              "operator": { "type": "number", "operation": "gte" }
+            },
+            {
+              "leftValue": "={{ $('Called by Weekly Pull').item.json.iod.dmiC }}",
+              "rightValue": "={{ $json.iodThresholdC }}",
+              "operator": { "type": "number", "operation": "gte" }
+            }
+          ],
+          "combinator": "or"
+        }
+      }
+    },
+    {
+      "id": "get-explanation",
+      "name": "POST /chat (explain the crossing)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [660, -60],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Config').item.json.backendUrl }}/chat",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { message: `The Nino 3.4 anomaly is now ${$('Called by Weekly Pull').item.json.nino34.anomalyC} degC and the IOD (DMI) is ${$('Called by Weekly Pull').item.json.iod.dmiC} degC -- one of these just crossed our alert threshold. In 3-4 sentences, explain what this means and why it matters right now.` } }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "slack-alert",
+      "name": "Slack Alert",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.3,
+      "position": [880, -120],
+      "notes": "Set the Slack credential and channel after importing.",
+      "credentials": {
+        "slackApi": { "id": "REPLACE_WITH_SLACK_CREDENTIAL_ID", "name": "Slack account" }
+      },
+      "parameters": {
+        "select": "channel",
+        "channelId": { "mode": "list", "value": "REPLACE_WITH_CHANNEL_ID" },
+        "text": "={{ \"*PulseAtlas oscillation alert*\\nNino 3.4: \" + $('Called by Weekly Pull').item.json.nino34.anomalyC + \" degC | IOD (DMI): \" + $('Called by Weekly Pull').item.json.iod.dmiC + \" degC\\n\\n\" + $json.answer }}",
+        "otherOptions": {}
+      }
+    },
+    {
+      "id": "email-alert",
+      "name": "Email Alert",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [880, 0],
+      "notes": "Set the SMTP credential and recipient after importing.",
+      "credentials": {
+        "smtp": { "id": "REPLACE_WITH_SMTP_CREDENTIAL_ID", "name": "SMTP account" }
+      },
+      "parameters": {
+        "fromEmail": "pulseatlas@example.com",
+        "toEmail": "REPLACE_WITH_RECIPIENT_EMAIL",
+        "subject": "PulseAtlas oscillation alert",
+        "text": "={{ \"Nino 3.4: \" + $('Called by Weekly Pull').item.json.nino34.anomalyC + \" degC | IOD (DMI): \" + $('Called by Weekly Pull').item.json.iod.dmiC + \" degC\\n\\n\" + $json.answer }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "noop",
+      "name": "No Threshold Crossed",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [660, 80],
+      "parameters": {}
+    }
+  ],
+  "connections": {
+    "Called by Weekly Pull": { "main": [[{ "node": "Config", "type": "main", "index": 0 }]] },
+    "Config": { "main": [[{ "node": "Threshold Crossed?", "type": "main", "index": 0 }]] },
+    "Threshold Crossed?": {
+      "main": [
+        [{ "node": "POST /chat (explain the crossing)", "type": "main", "index": 0 }],
+        [{ "node": "No Threshold Crossed", "type": "main", "index": 0 }]
+      ]
+    },
+    "POST /chat (explain the crossing)": {
+      "main": [[{ "node": "Slack Alert", "type": "main", "index": 0 }, { "node": "Email Alert", "type": "main", "index": 0 }]]
+    }
+  }
+}

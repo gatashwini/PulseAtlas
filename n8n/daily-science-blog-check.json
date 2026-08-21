@@ -1,0 +1,186 @@
+{
+  "name": "PulseAtlas - Daily Science Blog Check",
+  "nodes": [
+    {
+      "id": "trigger",
+      "name": "Daily 07:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [0, 0],
+      "parameters": {
+        "rule": {
+          "interval": [{ "field": "days", "daysInterval": 1, "triggerAtHour": 7 }]
+        }
+      }
+    },
+    {
+      "id": "config",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [220, 0],
+      "notesInFlow": true,
+      "notes": "Confirmed live at time of writing: https://www.ecmwf.int/en/about/media-centre/science-blog . CSS selectors below are a best guess -- open the page's devtools and adjust `Extract Post Links`'s selector if ECMWF changes their markup.",
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "blog-url",
+              "name": "blogUrl",
+              "type": "string",
+              "value": "https://www.ecmwf.int/en/about/media-centre/science-blog"
+            },
+            {
+              "id": "backend-url",
+              "name": "backendUrl",
+              "type": "string",
+              "value": "http://localhost:8010"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "fetch-listing",
+      "name": "Fetch Blog Listing",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [440, 0],
+      "parameters": {
+        "url": "={{ $json.blogUrl }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "extract-links",
+      "name": "Extract Post Links",
+      "type": "n8n-nodes-base.html",
+      "typeVersion": 1.2,
+      "position": [660, 0],
+      "notesInFlow": true,
+      "notes": "Verified live: 'article a' and '.listing a' currently match nothing on ECMWF's page (harmless -- included in case the markup changes), '.views-row a' is what actually matches (18 links). It also catches the page's 'Log in' link, which the next node filters out by URL pattern.",
+      "parameters": {
+        "operation": "extractHtmlContent",
+        "extractionValues": {
+          "values": [
+            {
+              "key": "title",
+              "cssSelector": "article a, .listing a, .views-row a",
+              "returnArray": true
+            },
+            {
+              "key": "url",
+              "cssSelector": "article a, .listing a, .views-row a",
+              "returnArray": true,
+              "returnValue": "attribute",
+              "attribute": "href"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "dedupe",
+      "name": "Dedupe Against Seen Posts",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [880, 0],
+      "notes": "Persists seen URLs in this workflow's static data -- no external DB needed. Emits one item per genuinely new post. Verified live: '.views-row a' does match real post links (18 found), but it ALSO matches the page's 'Log in' link (/user/login?...), which isn't a post -- filtered out below by requiring the URL to match the actual post path (/science-blog/<year>/<slug>).",
+      "parameters": {
+        "language": "javaScript",
+        "jsCode": "const staticData = $getWorkflowStaticData('global');\nif (!staticData.seenUrls) staticData.seenUrls = [];\nconst seen = new Set(staticData.seenUrls);\n\nconst titles = $input.first().json.title || [];\nconst urls = $input.first().json.url || [];\nconst POST_PATH = /\\/science-blog\\/\\d{4}\\/[a-z0-9-]+/i;\n\nconst newItems = [];\nfor (let i = 0; i < urls.length; i++) {\n  let url = urls[i];\n  if (!url) continue;\n  if (url.startsWith('/')) url = 'https://www.ecmwf.int' + url;\n  if (!POST_PATH.test(url)) continue; // not a real post link (e.g. the page's login link)\n  if (seen.has(url)) continue;\n  seen.add(url);\n  newItems.push({ json: { title: (titles[i] || '').trim(), url } });\n}\n\nstaticData.seenUrls = Array.from(seen).slice(-500); // cap growth\nreturn newItems;"
+      }
+    },
+    {
+      "id": "has-new",
+      "name": "Any New Posts?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [1100, 0],
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" },
+          "conditions": [
+            {
+              "leftValue": "={{ $items().length }}",
+              "rightValue": 0,
+              "operator": { "type": "number", "operation": "gt" }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "fetch-post",
+      "name": "Fetch Post Page",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1320, -80],
+      "parameters": {
+        "url": "={{ $json.url }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "extract-body",
+      "name": "Extract Article Text",
+      "type": "n8n-nodes-base.html",
+      "typeVersion": 1.2,
+      "position": [1540, -80],
+      "parameters": {
+        "operation": "extractHtmlContent",
+        "extractionValues": {
+          "values": [
+            {
+              "key": "text",
+              "cssSelector": "article, main, .content",
+              "returnValue": "text"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "ingest",
+      "name": "POST /ingest/text",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1760, -80],
+      "notes": "Add an X-Webhook-Secret header here (Header Auth credential) once N8N_WEBHOOK_SECRET is set on the backend.",
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Config').item.json.backendUrl }}/ingest/text",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { spoke: \"science_blog\", source: $('Fetch Post Page').item.json.url, text: $json.text } }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "noop",
+      "name": "No New Posts",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [1320, 80],
+      "parameters": {}
+    }
+  ],
+  "connections": {
+    "Daily 07:00": { "main": [[{ "node": "Config", "type": "main", "index": 0 }]] },
+    "Config": { "main": [[{ "node": "Fetch Blog Listing", "type": "main", "index": 0 }]] },
+    "Fetch Blog Listing": { "main": [[{ "node": "Extract Post Links", "type": "main", "index": 0 }]] },
+    "Extract Post Links": { "main": [[{ "node": "Dedupe Against Seen Posts", "type": "main", "index": 0 }]] },
+    "Dedupe Against Seen Posts": { "main": [[{ "node": "Any New Posts?", "type": "main", "index": 0 }]] },
+    "Any New Posts?": {
+      "main": [
+        [{ "node": "Fetch Post Page", "type": "main", "index": 0 }],
+        [{ "node": "No New Posts", "type": "main", "index": 0 }]
+      ]
+    },
+    "Fetch Post Page": { "main": [[{ "node": "Extract Article Text", "type": "main", "index": 0 }]] },
+    "Extract Article Text": { "main": [[{ "node": "POST /ingest/text", "type": "main", "index": 0 }]] }
+  }
+}

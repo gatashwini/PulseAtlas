@@ -1,0 +1,128 @@
+{
+  "name": "PulseAtlas - Weekly Nino 3.4 / IOD Pull",
+  "nodes": [
+    {
+      "id": "trigger",
+      "name": "Weekly Monday 06:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [0, 0],
+      "parameters": {
+        "rule": {
+          "interval": [{ "field": "weeks", "weeksInterval": 1, "triggerAtDay": [1], "triggerAtHour": 6 }]
+        }
+      }
+    },
+    {
+      "id": "config",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [220, 0],
+      "notesInFlow": true,
+      "notes": "Both URLs confirmed live (checked directly, not guessed). BOM's IOD file was tried first and is deliberately NOT used -- BOM's site returns an explicit anti-scraping block page ('does not support web scraping... you should stop'), so this uses NOAA PSL's public DMI time series instead, which is the same underlying quantity (SST anomaly dipole, same units) from a source that's fine with automated access. Trade-off: NOAA PSL's file is monthly, not weekly, so 'latest' can lag up to ~5-6 weeks behind a fresh monthly value landing.",
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "oni-url",
+              "name": "oniUrl",
+              "type": "string",
+              "value": "https://www.cpc.ncep.noaa.gov/data/indices/oni.ascii.txt"
+            },
+            {
+              "id": "iod-url",
+              "name": "iodUrl",
+              "type": "string",
+              "value": "https://psl.noaa.gov/gcos_wgsp/Timeseries/Data/dmi.had.long.data"
+            },
+            {
+              "id": "backend-url",
+              "name": "backendUrl",
+              "type": "string",
+              "value": "http://localhost:8010"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "fetch-oni",
+      "name": "Fetch NOAA ONI",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [440, -60],
+      "parameters": {
+        "url": "={{ $json.oniUrl }}",
+        "options": { "response": { "response": { "responseFormat": "text" } } }
+      }
+    },
+    {
+      "id": "fetch-iod",
+      "name": "Fetch NOAA DMI",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [440, 60],
+      "parameters": {
+        "url": "={{ $('Config').item.json.iodUrl }}",
+        "options": { "response": { "response": { "responseFormat": "text" } } }
+      }
+    },
+    {
+      "id": "parse",
+      "name": "Parse Latest Values",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [660, 0],
+      "notes": "ONI: last non-empty row is always the latest 3-month season, so a simple last-row parse works. DMI (NOAA PSL): one row per YEAR with 12 monthly columns, missing months marked -9999.000, followed by a sentinel line and free-text metadata -- NOT a simple last-row format, so this walks year-rows from the bottom and returns the last real (non -9999) month.",
+      "parameters": {
+        "language": "javaScript",
+        "jsCode": "const oniText = $('Fetch NOAA ONI').first().json.data || $('Fetch NOAA ONI').first().json.body || $('Fetch NOAA ONI').first().json;\nconst dmiText = $('Fetch NOAA DMI').first().json.data || $('Fetch NOAA DMI').first().json.body || $('Fetch NOAA DMI').first().json;\n\nfunction lastNumericRow(text) {\n  const lines = String(text).trim().split('\\n').filter(l => l.trim().length > 0);\n  const last = lines[lines.length - 1];\n  const nums = last.trim().split(/\\s+/).map(Number).filter(n => !Number.isNaN(n));\n  return { raw: last.trim(), value: nums.length ? nums[nums.length - 1] : null };\n}\n\nfunction latestDmiValue(text) {\n  const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];\n  const lines = String(text).trim().split('\\n');\n  const yearRows = lines\n    .map(l => l.trim().split(/\\s+/))\n    .filter(cols => cols.length === 13 && /^\\d{4}$/.test(cols[0]));\n\n  for (let i = yearRows.length - 1; i >= 0; i--) {\n    const year = yearRows[i][0];\n    const months = yearRows[i].slice(1);\n    for (let m = 11; m >= 0; m--) {\n      const v = Number(months[m]);\n      if (!Number.isNaN(v) && v > -9000) {\n        return { raw: `${year} ${MONTHS[m]}: ${v}`, value: v };\n      }\n    }\n  }\n  return { raw: '', value: null };\n}\n\nconst oni = lastNumericRow(oniText);\nconst dmi = latestDmiValue(dmiText);\n\nreturn [{\n  json: {\n    nino34: { anomalyC: oni.value, raw: oni.raw },\n    iod: { dmiC: dmi.value, raw: dmi.raw },\n    updated_at: new Date().toISOString()\n  }\n}];"
+      }
+    },
+    {
+      "id": "write-cache",
+      "name": "POST /oscillation/cache",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [880, 0],
+      "notes": "Add an X-Webhook-Secret header here (Header Auth credential) once N8N_WEBHOOK_SECRET is set on the backend.",
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Config').item.json.backendUrl }}/oscillation/cache",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "trigger-alert-check",
+      "name": "Execute Threshold Alert Workflow",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [1100, 0],
+      "notes": "Points at the 'PulseAtlas - Oscillation Threshold Alert' workflow (oscillation-threshold-alert.json) -- set its workflow ID after importing both.",
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "REPLACE_WITH_THRESHOLD_ALERT_WORKFLOW_ID"
+        },
+        "workflowInputs": {
+          "value": { "nino34": "={{ $json.nino34 }}", "iod": "={{ $json.iod }}" }
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Weekly Monday 06:00": { "main": [[{ "node": "Config", "type": "main", "index": 0 }]] },
+    "Config": {
+      "main": [[{ "node": "Fetch NOAA ONI", "type": "main", "index": 0 }, { "node": "Fetch BOM IOD", "type": "main", "index": 0 }]]
+    },
+    "Fetch NOAA ONI": { "main": [[{ "node": "Parse Latest Values", "type": "main", "index": 0 }]] },
+    "Fetch BOM IOD": { "main": [[{ "node": "Parse Latest Values", "type": "main", "index": 0 }]] },
+    "Parse Latest Values": { "main": [[{ "node": "POST /oscillation/cache", "type": "main", "index": 0 }]] },
+    "POST /oscillation/cache": { "main": [[{ "node": "Execute Threshold Alert Workflow", "type": "main", "index": 0 }]] }
+  }
+}

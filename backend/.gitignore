@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+*.pyc
+.env
+refusals.jsonl
+data/cache/
+eval/results/

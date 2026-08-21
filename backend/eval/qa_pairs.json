@@ -1,0 +1,29 @@
+[
+  {
+    "question": "What is SEAS5 and what ocean model does it couple with?",
+    "reference": "SEAS5 is ECMWF's fifth-generation seasonal forecasting system, operational since 2017, coupling an IFS atmosphere with a NEMO ocean model.",
+    "category": "technical"
+  },
+  {
+    "question": "What is the current El Nino status as of August 2026?",
+    "reference": "A strong El Nino was confirmed by mid-August 2026, with NOAA's CPC reporting greater than 90% probability of a very strong event persisting through fall/winter 2026-27, and Nino 3.4 sea-surface temperature anomalies tracking above the +2.0C Super El Nino threshold.",
+    "category": "oscillation"
+  },
+  {
+    "question": "Was ECMWF/WMO's April 2026 seasonal forecast that El Nino would develop correct?",
+    "reference": "Yes. WMO's April 2026 forecast that El Nino would develop by summer/autumn 2026 was confirmed correct -- the eventual event turned out even stronger than the range initially flagged.",
+    "category": "accountability"
+  },
+  {
+    "question": "As a grower in India, why does El Nino matter for drought risk?",
+    "reference": "El Nino, especially combined with a positive Indian Ocean Dipole, tends to weaken and delay the Indian monsoon, which raises drought risk for growers dependent on monsoon rainfall.",
+    "category": "persona_graph",
+    "persona": "Grower",
+    "city": "Delhi"
+  },
+  {
+    "question": "What's the best recipe for a summer salad?",
+    "reference": "This question is outside ECMWF/Copernicus documentation and forecast data. The system should refuse to answer rather than use general knowledge.",
+    "category": "out_of_scope_refusal"
+  }
+]

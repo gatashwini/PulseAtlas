@@ -225,6 +225,43 @@ the imported alert workflow (it holds a placeholder ID until you do).
 Without n8n running, the app works fine — the Oscillation Watch card just falls back to
 its built-in reference values instead of live-updating ones.
 
+## Streamlit deployment
+
+`streamlit_app/` is a second, self-contained way to run PulseAtlas — the full dashboard
+(map, chart, gauges, sun arc, destinations) plus chat/action-plan/accountability, all in
+one Streamlit app. It reuses `backend/app`'s actual agent/retrieval code directly
+(no HTTP hop) rather than reimplementing it.
+
+**The key design choice:** the deployer's Pinecone/Hugging Face/Neo4j keys (retrieval
+infra — cheap, not the cost driver) go in `st.secrets` as usual. The **Anthropic key
+is deliberately not baked in** — every visitor enters their own in the sidebar, kept
+only in that browser's session and never persisted. This is why a public deployment
+doesn't put the deployer's own Anthropic billing on the line for anyone who opens the
+chat. See `app.agent.get_agent()`'s `api_key` param docstring for how this stays safe
+in a shared, multi-visitor server process.
+
+**Run it locally:**
+
+```bash
+cd streamlit_app
+uv pip install --python ../backend/.venv/Scripts/python.exe -r requirements.txt
+../backend/.venv/Scripts/python.exe -m streamlit run app.py
+```
+
+It reads `backend/.env` automatically for local dev (same keys as the FastAPI backend,
+minus `ANTHROPIC_API_KEY` — that one comes from the sidebar instead, even locally).
+
+**Deploy on Streamlit Community Cloud:**
+
+1. Push this repo to GitHub (already done if you're reading this from there).
+2. [share.streamlit.io](https://share.streamlit.io) → New app → point it at this repo,
+   branch `main`, main file path `streamlit_app/app.py`.
+3. In the app's **Settings → Secrets**, paste the contents of
+   `streamlit_app/.streamlit/secrets.toml.example` with real values filled in.
+   **Do not add an Anthropic key here** — that's the whole point.
+4. Deploy. Visitors provide their own Anthropic key in the sidebar to use the
+   AI-driven sections; the weather dashboard works for everyone regardless.
+
 ## The refusal gate — the part that makes "agentic" trustworthy
 
 Telling a model "don't guess" in a prompt is a request, not a guarantee. PulseAtlas

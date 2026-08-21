@@ -2,8 +2,16 @@
 # entered while testing locally (Slack/SMTP tokens etc). Never commit this.
 n8n-data/
 
+# Python bytecode cache (backend/.gitignore already covers backend/, this
+# covers streamlit_app/ and anywhere else too)
+__pycache__/
+*.pyc
+
 # Dev server logs from local testing
 *.log
+
+# Streamlit's real secrets file (the .example template IS committed)
+streamlit_app/.streamlit/secrets.toml
 
 # OS/editor cruft
 .DS_Store

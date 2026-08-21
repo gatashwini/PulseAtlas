@@ -17,6 +17,7 @@ import time
 from pathlib import Path
 
 from langchain.agents import create_agent
+from langchain_anthropic import ChatAnthropic
 from langchain_core.messages import AIMessage, SystemMessage, ToolMessage
 from pydantic import BaseModel, Field
 
@@ -84,14 +85,38 @@ line only for a refusal (nothing found)."""
 
 _SCORE_RE = re.compile(r"Best match similarity:\s*([\d.]+)")
 
+
+def _build_model(api_key: str | None):
+    """Returns a chat model for create_agent's `model` param.
+
+    No api_key -> the model-id string, letting LangChain init from the
+    server's own ANTHROPIC_API_KEY env var (unchanged single-tenant
+    behavior). A caller-supplied api_key -> a ChatAnthropic instance built
+    with that key explicitly, never touching os.environ -- required for a
+    multi-user deployment (e.g. Streamlit) where each visitor brings their
+    own key and process-global env vars would leak one user's key/agent
+    into another user's session.
+    """
+    model_id = os.environ.get("AGENT_MODEL", "anthropic:claude-sonnet-5")
+    if not api_key:
+        return model_id
+    model_name = model_id.split(":", 1)[1] if ":" in model_id else model_id
+    return ChatAnthropic(model=model_name, api_key=api_key)
+
+
 _agent = None
 
 
-def get_agent():
+def get_agent(api_key: str | None = None):
+    """With no api_key: the existing server-wide singleton (unchanged).
+    With an api_key: a fresh, uncached agent for that key -- deliberately
+    not cached across calls, so a shared server process never accumulates
+    other users' keys in a module-level dict."""
     global _agent
+    if api_key:
+        return create_agent(model=_build_model(api_key), tools=ALL_TOOLS, system_prompt=_cached_system_prompt(SYSTEM_PROMPT))
     if _agent is None:
-        model = os.environ.get("AGENT_MODEL", "anthropic:claude-sonnet-5")
-        _agent = create_agent(model=model, tools=ALL_TOOLS, system_prompt=_cached_system_prompt(SYSTEM_PROMPT))
+        _agent = create_agent(model=_build_model(None), tools=ALL_TOOLS, system_prompt=_cached_system_prompt(SYSTEM_PROMPT))
     return _agent
 
 
@@ -138,11 +163,16 @@ def _with_context(question: str, persona: str | None, city: str | None) -> str:
     return "\n".join(context_lines) + "\n\n" + question
 
 
-def ask_with_contexts(question: str, persona: str | None = None, city: str | None = None) -> tuple[str, list[str]]:
+def ask_with_contexts(
+    question: str, persona: str | None = None, city: str | None = None, api_key: str | None = None
+) -> tuple[str, list[str]]:
     """Core agent turn, returning (answer, tool_contexts) -- the contexts are
     every ToolMessage's raw content, used by app/compare.py for RAGAS's
-    faithfulness/context-precision metrics (Step 8)."""
-    agent = get_agent()
+    faithfulness/context-precision metrics (Step 8).
+
+    `api_key`, if given, is the caller's own Anthropic key (e.g. from a
+    multi-tenant deployment) -- see get_agent()."""
+    agent = get_agent(api_key)
     content = _with_context(question, persona, city)
     result = agent.invoke({"messages": [{"role": "user", "content": content}]})
     messages = result["messages"]
@@ -158,14 +188,15 @@ def ask_with_contexts(question: str, persona: str | None = None, city: str | Non
     return answer, contexts
 
 
-def ask(question: str, persona: str | None = None, city: str | None = None) -> str:
+def ask(question: str, persona: str | None = None, city: str | None = None, api_key: str | None = None) -> str:
     """Run the agent on `question`, enforcing the 0.75-similarity refusal gate.
 
     `persona`/`city`, if given, are prepended as context lines so the model's
     final phrasing can be persona-aware -- they don't change which tools exist
-    or how the refusal gate is enforced.
+    or how the refusal gate is enforced. `api_key` is the caller's own
+    Anthropic key, if this is a multi-tenant deployment -- see get_agent().
     """
-    answer, _ = ask_with_contexts(question, persona, city)
+    answer, _ = ask_with_contexts(question, persona, city, api_key)
     return answer
 
 
@@ -202,12 +233,18 @@ than guessing."""
 _action_plan_agent = None
 
 
-def get_action_plan_agent():
+def get_action_plan_agent(api_key: str | None = None):
     global _action_plan_agent
+    if api_key:
+        return create_agent(
+            model=_build_model(api_key),
+            tools=ALL_TOOLS,
+            system_prompt=_cached_system_prompt(ACTION_PLAN_SYSTEM_PROMPT),
+            response_format=ActionPlan,
+        )
     if _action_plan_agent is None:
-        model = os.environ.get("AGENT_MODEL", "anthropic:claude-sonnet-5")
         _action_plan_agent = create_agent(
-            model=model,
+            model=_build_model(None),
             tools=ALL_TOOLS,
             system_prompt=_cached_system_prompt(ACTION_PLAN_SYSTEM_PROMPT),
             response_format=ActionPlan,
@@ -215,9 +252,9 @@ def get_action_plan_agent():
     return _action_plan_agent
 
 
-def get_action_plan(persona: str, city: str | None = None) -> ActionPlan | None:
+def get_action_plan(persona: str, city: str | None = None, api_key: str | None = None) -> ActionPlan | None:
     """Returns None (a refusal) if no tool call this turn cleared the similarity gate."""
-    agent = get_action_plan_agent()
+    agent = get_action_plan_agent(api_key)
     location = f" in {city}" if city else ""
     question = (
         f"I am a {persona}{location}. Based on current ECMWF/Copernicus forecast and "
@@ -253,12 +290,18 @@ statement field and leave outcome/source empty rather than inventing one."""
 _accountability_agent = None
 
 
-def get_accountability_agent():
+def get_accountability_agent(api_key: str | None = None):
     global _accountability_agent
+    if api_key:
+        return create_agent(
+            model=_build_model(api_key),
+            tools=[t for t in ALL_TOOLS if t.name == "search_accountability_records"],
+            system_prompt=_cached_system_prompt(ACCOUNTABILITY_SYSTEM_PROMPT),
+            response_format=AccountabilityExample,
+        )
     if _accountability_agent is None:
-        model = os.environ.get("AGENT_MODEL", "anthropic:claude-sonnet-5")
         _accountability_agent = create_agent(
-            model=model,
+            model=_build_model(None),
             tools=[t for t in ALL_TOOLS if t.name == "search_accountability_records"],
             system_prompt=_cached_system_prompt(ACCOUNTABILITY_SYSTEM_PROMPT),
             response_format=AccountabilityExample,
@@ -266,9 +309,9 @@ def get_accountability_agent():
     return _accountability_agent
 
 
-def get_accountability_example() -> AccountabilityExample | None:
+def get_accountability_example(api_key: str | None = None) -> AccountabilityExample | None:
     """Returns None (a refusal) if no tool call this turn cleared the similarity gate."""
-    agent = get_accountability_agent()
+    agent = get_accountability_agent(api_key)
     question = (
         "Give me one clear paired example from the accountability records: an older "
         "seasonal forecast statement and the later confirmed outcome, with a verdict."

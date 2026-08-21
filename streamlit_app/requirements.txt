@@ -1,0 +1,17 @@
+# Streamlit app itself
+streamlit>=1.38
+requests
+python-dotenv
+plotly
+numpy
+folium
+streamlit-folium
+
+# Reused directly from backend/app (agent, retrieval, graph, tools) --
+# keep these in sync with backend/pyproject.toml's dependencies.
+langchain>=1.0,<2.0
+langchain-anthropic
+langchain-openai
+pinecone
+huggingface-hub
+neo4j

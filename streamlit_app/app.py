@@ -98,9 +98,23 @@ st.markdown(
          nearly invisible (pale text on white). Also darken its text inputs,
          which likewise default to a white fill. */
       [data-testid="stSidebar"] {{ background-color: {SLATE}; }}
-      [data-testid="stSidebar"] input {{
-        background-color: {NAVY}; color: {PARCHMENT}; border-color: rgba(241,238,230,0.2);
+
+      /* Every input-style widget (text_input, chat_input, textarea,
+         selectbox, ...) is its own container with its own default light
+         fill, same issue as the sidebar above -- covering the whole family
+         at once here instead of patching each one as it turns up pale-on-
+         white. Their placeholder text needs a separate (dimmer) rule since
+         browsers style ::placeholder independently of color. */
+      .stApp input, .stApp textarea, .stApp select,
+      [data-testid="stChatInput"], [data-testid="stChatInput"] div, [data-testid="stChatInput"] textarea,
+      [data-testid="stTextInput"] input, [data-testid="stTextInput"] div {{
+        background-color: {NAVY} !important; color: {PARCHMENT} !important;
+        border-color: rgba(241,238,230,0.2) !important;
       }}
+      /* ...but not the send button -- the broad rule above would otherwise
+         paint it navy-on-navy, hiding the send icon entirely. */
+      [data-testid="stChatInputSubmitButton"] {{ background-color: {EMBER} !important; }}
+      .stApp input::placeholder, .stApp textarea::placeholder {{ color: {MUTED} !important; opacity: 1; }}
       .stApp td {{ border-color: rgba(241,238,230,0.16); }}
       .stApp a {{ color: {CYAN}; }}
       div[data-testid="stMetric"] {{ background-color: {SLATE}; padding: 14px 16px; border-radius: 10px; }}
